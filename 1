@@ -1,0 +1,266 @@
+# Single docker run command with various options
+docker run \
+  --name my-nginx \
+  -p 8080:80 \
+  -v ./html:/usr/share/nginx/html \
+  -e NGINX_HOST=localhost \
+  --restart unless-stopped \
+  -d \
+  nginx:alpine
+
+
+# docker-compose.yml - This does the SAME thing as above command
+version: '3.8'
+services:
+  nginx:
+    image: nginx:alpine          # Image name (same as in docker run)
+    container_name: my-nginx     # --name my-nginx
+    ports:
+      - "8080:80"               # -p 8080:80
+    volumes:
+      - ./html:/usr/share/nginx/html  # -v ./html:/usr/share/nginx/html
+    environment:
+      - NGINX_HOST=localhost    # -e NGINX_HOST=localhost
+    restart: unless-stopped     # --restart unless-stopped
+    # Note: -d flag in docker run = detached mode
+    # In docker-compose, use: docker-compose up -d
+
+# Docker Run
+docker run -p 8080:80 -p 3000:3000 nginx
+# Docker Compose
+ports:
+  - "8080:80"
+  - "3000:3000"
+
+# Docker Run
+docker run -v ./data:/app/data -v myvolume:/app/config nginx
+
+# Docker Compose
+volumes:
+  - ./data:/app/data           # Bind mount (host path)
+  - myvolume:/app/config       # Named volume
+  
+# Also define named volumes at the bottom:
+volumes:
+  myvolume:                    # This creates the named volume
+
+ENVIRONMENT VARIABLES
+
+# Docker Run
+docker run -e DB_HOST=localhost -e DB_PORT=5432 app
+
+# Docker Compose
+environment:
+  - DB_HOST=localhost
+  - DB_PORT=5432
+
+# OR using dictionary format
+environment:
+  DB_HOST: localhost
+  DB_PORT: 5432
+
+NETWORK COMPOSITION
+
+# Docker Run
+docker run --network mynetwork --network-alias app1 myapp
+
+# Docker Compose
+networks:
+  - mynetwork
+  
+# With network alias
+networks:
+  mynetwork:
+    aliases:
+      - app1
+
+# Define custom network at bottom
+networks:
+  mynetwork:
+    driver: bridge
+
+CONTAINER NAME 
+# Docker Run
+docker run --name my-container nginx
+
+# Docker Compose
+container_name: my-container
+
+RESTART 
+# Docker Run
+docker run --restart unless-stopped nginx
+
+# Docker Compose
+restart: unless-stopped
+
+# Docker Run
+docker run -w /app nginx
+
+# Docker Compose
+working_dir: /app
+
+# Docker Run
+docker run --user 1000:1000 nginx
+
+# Docker Compose
+user: "1000:1000"
+
+# Docker Run
+docker run nginx echo "Hello"
+
+# Docker Compose
+command: echo "Hello"
+
+# Docker Run
+docker run --entrypoint /bin/bash nginx
+
+# Docker Compose
+entrypoint: /bin/bash
+
+
+
+USING DOCKER RUN TEDIOUS WAY
+# 1. Create network
+docker network create wordpress-network
+
+# 2. Run MySQL
+docker run \
+  --name mysql \
+  --network wordpress-network \
+  -e MYSQL_ROOT_PASSWORD=secret \
+  -e MYSQL_DATABASE=wordpress \
+  -e MYSQL_USER=wpuser \
+  -e MYSQL_PASSWORD=wppass \
+  -v mysql_data:/var/lib/mysql \
+  -d \
+  mysql:5.7
+
+# 3. Run WordPress
+docker run \
+  --name wordpress \
+  --network wordpress-network \
+  -p 8080:80 \
+  -e WORDPRESS_DB_HOST=mysql \
+  -e WORDPRESS_DB_USER=wpuser \
+  -e WORDPRESS_DB_PASSWORD=wppass \
+  -e WORDPRESS_DB_NAME=wordpress \
+  -v wp_content:/var/www/html/wp-content \
+  -d \
+  wordpress:latest
+
+USING  DOCKER COMPOSE 
+# docker-compose.yml
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:5.7
+    container_name: mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wpuser
+      MYSQL_PASSWORD: wppass
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - wordpress-network
+
+  wordpress:
+    image: wordpress:latest
+    container_name: wordpress
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: mysql
+      WORDPRESS_DB_USER: wpuser
+      WORDPRESS_DB_PASSWORD: wppass
+      WORDPRESS_DB_NAME: wordpress
+    volumes:
+      - wp_content:/var/www/html/wp-content
+    depends_on:
+      - mysql
+    networks:
+      - wordpress-network
+
+volumes:
+  mysql_data:
+  wp_content:
+
+networks:
+  wordpress-network:
+
+
+docker-compose up -d
+
+WHAT  DOCKER  COMPOSE ADS    BEYOND DOCKER RUN 
+# App waits for database to be ready
+depends_on:
+  - database
+  - redis
+BUILDS CONFIG
+# Build from Dockerfile instead of using pre-built image
+build:
+  context: .
+  dockerfile: Dockerfile.dev
+  args:
+    - NODE_ENV=development
+
+SERVICE SCALING 
+# Run multiple instances
+docker-compose up --scale web=3 --scale worker=2
+
+ORIGINAL DOCKER RUN 
+docker run -d \
+  --name myapp \
+  --hostname app-server \
+  -p 8080:80 \
+  -p 8443:443 \
+  -v /opt/app/config:/etc/app \
+  -v app-data:/var/lib/app \
+  -e APP_ENV=production \
+  -e DB_URL=postgres://user:pass@db:5432/app \
+  --network app-network \
+  --restart always \
+  --memory="512m" \
+  --cpus="1.0" \
+  myimage:latest \
+  --log-level debug
+
+version: '3.8'
+
+services:
+  myapp:
+    image: myimage:latest
+    container_name: myapp
+    hostname: app-server
+    ports:
+      - "8080:80"
+      - "8443:443"
+    volumes:
+      - /opt/app/config:/etc/app
+      - app-data:/var/lib/app
+    environment:
+      APP_ENV: production
+      DB_URL: postgres://user:pass@db:5432/app
+    networks:
+      - app-network
+    restart: always
+    command: --log-level debug
+    
+    # Resource limits (added in Compose file format 3+)
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+
+volumes:
+  app-data:
+
+networks:
+  app-network:
+
+# Instead of 5+ docker run commands...
+# Just one command:
+docker-compose up -d
